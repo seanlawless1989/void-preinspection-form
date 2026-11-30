@@ -86,6 +86,20 @@ test('property surveyors can be chosen as the person completing the form', async
   assert.equal(r.sent.sharepointItem.Officer, 'Amy Rose');
 });
 
+test("copies in Jakub Napierala on Deborah Olver's properties, so her voids keep moving on her days off", async () => {
+  SV.properties.ZETL0200703 = 'Deborah Olver';
+  try {
+    const r = await run({ form: form({ cc: '' }), pdfBase64: PDF });
+    assert.equal(r.status, 200);
+    assert.equal(r.sent.emailCc, 'Laurie.Edmundson@northstarhg.co.uk;Deborah.Olver@northstarhg.co.uk;Jakub.Napierala@northstarhg.co.uk');
+    assert.equal(r.sent.surveyorName, 'Deborah Olver');
+    assert.match(r.sent.emailHtml, /Deborah Olver \(cover: Jakub Napierala\)/);
+    SV.properties.ZETL0200703 = 'Jakub Napierala';
+    const jakub = await run({ form: form({ cc: '' }), pdfBase64: PDF });
+    assert.equal(jakub.sent.emailCc, 'Laurie.Edmundson@northstarhg.co.uk;Jakub.Napierala@northstarhg.co.uk', 'no cover added for other surveyors');
+  } finally { delete SV.properties.ZETL0200703; }
+});
+
 test('inventory is optional and left out when not switched on', async () => {
   const r = await run({ form: form(), pdfBase64: PDF });
   assert.equal(r.status, 200);

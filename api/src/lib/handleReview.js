@@ -124,7 +124,7 @@ async function handleSave({ headers, body }, { loadRecord, postToReview, now = (
   const surveyor = S.surveyorFor(f.propRef);
   const monitor = at < S.MONITOR_CC.until ? S.MONITOR_CC.email : '';
   const earlier = prev.history.map(h => h.by?.email);
-  const cc = S.ccList([prev.submittedBy?.email, VPI.officerEmail(f), surveyor.fallback ? '' : surveyor.email, ...earlier, monitor], user.email);
+  const cc = S.ccList([prev.submittedBy?.email, VPI.officerEmail(f), surveyor.fallback ? '' : surveyor.email, ...surveyor.cover.map(c => c.email), ...earlier, monitor], user.email);
   const reviewUrl = S.reviewLink(headers || {}, ref);
 
   const payload = {
