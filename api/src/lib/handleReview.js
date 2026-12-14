@@ -11,7 +11,7 @@ const { CAT, InputError, fail, esc, str, REF_RE } = S;
 
 // Who may review: the HMS surveyors, plus a few Property Services people. REVIEWERS (app setting,
 // comma separated) adds more; REVIEWERS=* lets anyone signed in to North Star review.
-const EXTRA_REVIEWERS = ['Amy.Rose@northstarhg.co.uk', 'Fiona.McCulloch@northstarhg.co.uk', 'propertyservicesteam@northstarhg.co.uk', S.MONITOR_CC.email];
+const EXTRA_REVIEWERS = ['Amy.Rose@northstarhg.co.uk', 'Fiona.McCulloch@northstarhg.co.uk', 'propertyservicesteam@northstarhg.co.uk', 'Sam.Laird@northstarhg.co.uk', S.MONITOR_CC.email];
 function canReview(email) {
   const env = String(process.env.REVIEWERS || '').split(/[,;\s]+/).filter(Boolean);
   if (env.includes('*')) return true;
