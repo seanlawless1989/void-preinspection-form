@@ -66,6 +66,7 @@ td.n,th.n{text-align:right;white-space:nowrap}td small{color:var(--muted);displa
 .combo{position:relative}
 .results{position:absolute;z-index:20;left:0;right:0;top:100%;margin:2px 0 0;padding:6px;list-style:none;background:var(--card);border:1.5px solid var(--fieldline);border-radius:12px;box-shadow:0 14px 30px rgba(6,18,43,.18);max-height:320px;overflow:auto}
 .results li{padding:8px 12px;border-radius:8px;cursor:pointer}.results li[aria-selected=true],.results li:hover{background:var(--tint)}.results li b{display:block;font-weight:600;font-size:14px}.results li small{color:var(--muted)}.results li.none{cursor:default;color:var(--muted)}
+.photos figure .caption{margin-top:4px;padding:5px 7px;font-size:13px;width:100%}
 .photos{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.photos figure{margin:0;width:130px}.photos img{width:130px;height:98px;object-fit:cover;border-radius:8px;display:block}
 .filebtn{display:inline-flex;align-items:center;gap:8px;margin:6px 10px 6px 0;padding:9px 15px;border-radius:999px;box-shadow:inset 0 0 0 2px var(--ocean);color:var(--ocean);font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}.filebtn input{position:absolute;width:1px;height:1px;opacity:0}
 .addroom{display:grid;grid-template-columns:1fr 220px auto;gap:0 12px;align-items:end;margin-top:6px}.addroom button{margin-bottom:10px}
@@ -144,6 +145,10 @@ body.review-off .card>section,body.review-off .toolbar{display:none}
 <label class="noworks"><input type="checkbox" id="noWorks">No repairs needed. This void needs no works (for example a room in a shared house), so it can be closed off.</label>
 <div id="rooms"></div>
 <div class="addroom"><label>Add a room<input id="newRoomName" type="text" placeholder="e.g. Bed 3, Dining room, Separate WC"></label><label>Repairs list<select id="newRoomType"><option value="living">Bedroom / living / hall</option><option value="kitchen">Kitchen</option><option value="bathroom">Bathroom / WC</option></select></label><button type="button" class="ghost small" id="addRoom">+ Add room</button></div>
+<div id="generalBlock"><h3>General photos</h3>
+<p class="hint">Photos of the property that are not linked to a room's repairs, for example the outside, the meters or the general condition. A caption is optional.</p>
+<label class="filebtn">Upload photos<input type="file" data-general-photo accept="image/*" multiple></label><label class="filebtn">Take a photo<input type="file" data-general-photo accept="image/*" capture="environment"></label>
+<div class="photos" id="generalPhotos"></div></div>
 <div class="total" id="worksTotal"></div>
 <div class="copybox"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h3>SOR codes by room</h3><button type="button" class="small" id="copyAll">Copy all</button></div><p class="hint">Ready to paste into HMS. Each room has its own Copy button too.</p><textarea id="sorText" readonly aria-label="All SOR codes by room"></textarea></div>
 </section>
@@ -182,6 +187,8 @@ const today=()=>new Date().toLocaleDateString('en-CA');
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const MAX_PHOTOS=12;
+// Photos across the rooms and the general photos (general photos are {data, caption}).
+const photoTotal=()=>S.rooms.reduce((n,x)=>n+x.photos.length,0)+(S.generalPhotos||[]).length;
 const {OFFICERS,YN,CHOICES,REDEC_SORS,ITEMS,DEFAULT_ROOMS,INVENTORY}=VPI;
 const officerName=()=>VPI.officerName(S);
 const officerEmail=()=>VPI.officerEmail(S);
@@ -205,7 +212,7 @@ function findSors(q){const t=norm(q).split(' ').filter(Boolean).map(w=>SYN[w]||w
 const unitOf=VPI.unitOf,lineValue=VPI.lineValue,qtyText=VPI.qtyText;
 // ---- State ----
 let S=blank(),busy=false;
-function blank(){return{id:uid(),officer:'',officerOther:'',propRef:'',date:today(),address:'',propType:'',duration:'',keysafe:'',access:'',gasCap:'',epc:'',utilities:'',elec:'',pat:'',hs:'',redec:'',redecOther:'',redecSor:'',colour:'',colourOther:'',notes:'',external:'',noWorks:false,inv:blankInv(),rooms:DEFAULT_ROOMS.map(([n,t])=>newRoom(n,t)),cc:''}}
+function blank(){return{id:uid(),officer:'',officerOther:'',propRef:'',date:today(),address:'',propType:'',duration:'',keysafe:'',access:'',gasCap:'',epc:'',utilities:'',elec:'',pat:'',hs:'',redec:'',redecOther:'',redecSor:'',colour:'',colourOther:'',notes:'',external:'',noWorks:false,inv:blankInv(),rooms:DEFAULT_ROOMS.map(([n,t])=>newRoom(n,t)),generalPhotos:[],cc:''}}
 function blankInv(){return{on:false,rooms:{},access:'',clearance:''}}
 function newRoom(name,type){return{id:uid(),name,type,ticks:{},extra:[],notes:'',photos:[]}}
 const FIELDS=['officer','officerOther','date','address','propRef','propType','duration','keysafe','access','hs','redecOther','colourOther','notes','external','cc'];
@@ -230,7 +237,11 @@ ${r.extra.map((e,j)=>`<tr class="on"><td class="cb"><button type="button" class=
 <div class="photos">${r.photos.map((p,j)=>`<figure><img src="${p}" alt="${esc(r.name)} photo ${j+1}"><button type="button" class="remove" data-act="removePhoto" data-j="${j}">Remove</button></figure>`).join('')}</div>
 <div class="room-tools"><button type="button" class="ghost small" data-act="copyRoom">Copy SORs</button><button type="button" class="remove" data-act="removeRoom">Remove room</button></div>
 </div></details>`}
-function renderRooms(){$('rooms').innerHTML=S.rooms.map(roomHtml).join('');totals()}
+function renderRooms(){$('rooms').innerHTML=S.rooms.map(roomHtml).join('');renderGeneral();totals()}
+function renderGeneral(){if(!Array.isArray(S.generalPhotos))S.generalPhotos=[];$('generalPhotos').innerHTML=S.generalPhotos.map((p,j)=>`<figure><img src="${p.data}" alt="General photo ${j+1}"><input type="text" class="caption" data-caption="${j}" maxlength="200" placeholder="Caption (optional)" aria-label="Caption for general photo ${j+1}" value="${esc(p.caption||'')}"><button type="button" class="remove" data-j="${j}">Remove</button></figure>`).join('')}
+$('generalBlock').addEventListener('change',async e=>{const t=e.target;if(!t.hasAttribute('data-general-photo'))return;const files=[...t.files];t.value='';if(photoTotal()+files.length>MAX_PHOTOS){say(`Up to ${MAX_PHOTOS} photos per pre-inspection, so the report stays small enough to save and email.`,'err');return}say('Adding photos…');try{for(const f of files)S.generalPhotos.push({data:await shrink(f),caption:''});say('');renderGeneral();save()}catch(err){say('Photo could not be added: '+err.message,'err')}});
+$('generalPhotos').addEventListener('input',e=>{const j=e.target.dataset.caption;if(j==null||!S.generalPhotos[+j])return;S.generalPhotos[+j].caption=e.target.value;save()});
+$('generalPhotos').addEventListener('click',e=>{const b=e.target.closest('button[data-j]');if(!b)return;S.generalPhotos.splice(+b.dataset.j,1);renderGeneral();save()});
 function renderRoom(r,focusSel){const old=$('rooms').querySelector(`[data-id="${r.id}"]`);const tmp=document.createElement('div');tmp.innerHTML=roomHtml(r);const nu=tmp.firstElementChild;nu.open=old?old.open:true;old?old.replaceWith(nu):$('rooms').append(nu);if(focusSel)nu.querySelector(focusSel)?.focus();totals()}
 function totals(){const all=S.rooms.flatMap(lines),v=all.reduce((a,l)=>a+lineValue(l),0);$('worksTotal').textContent=S.noWorks?'No repairs needed: the report will ask for this void to be closed off.':`${all.length} repair${all.length===1?'':'s'} across ${S.rooms.filter(r=>lines(r).length).length} room${S.rooms.filter(r=>lines(r).length).length===1?'':'s'}`;$('sorText').value=sorText();
  document.querySelectorAll('.room').forEach(d=>{const r=S.rooms.find(x=>x.id===d.dataset.id);if(!r)return;const n=lines(r).length,c=d.querySelector('.count');c.textContent=n?`${n} repair${n===1?'':'s'}`:'No repairs ticked';c.classList.toggle('has',!!n)})}
@@ -280,7 +291,7 @@ $('rooms').addEventListener('input',e=>{const h=roomOf(e.target);if(!h)return;co
  else if(t.hasAttribute('data-sor-q'))showSors(div)});
 $('rooms').addEventListener('change',async e=>{const h=roomOf(e.target);if(!h)return;const {r}=h,t=e.target;
  if(t.hasAttribute('data-tick')){const i=+t.dataset.tick,it=ITEMS[r.type][i];if(t.checked)r.ticks[i]={qty:it.sqm?'':String(it.q||1),where:''};else delete r.ticks[i];renderRoom(r,t.checked?(it.sqm?`[data-tq="${i}"]`:(r.type==='general'?`[data-tw="${i}"]`:`#${CSS.escape(t.id)}`)):`#${CSS.escape(t.id)}`);save()}
- else if(t.hasAttribute('data-photo')){const files=[...t.files],have=S.rooms.reduce((n,x)=>n+x.photos.length,0);if(have+files.length>MAX_PHOTOS){say(`Up to ${MAX_PHOTOS} photos per pre-inspection, so the report stays small enough to save and email.`,'err');return}say('Adding photos…');try{for(const f of files)r.photos.push(await shrink(f));say('');renderRoom(r);save()}catch(err){say('Photo could not be added: '+err.message,'err')}}});
+ else if(t.hasAttribute('data-photo')){const files=[...t.files],have=photoTotal();if(have+files.length>MAX_PHOTOS){say(`Up to ${MAX_PHOTOS} photos per pre-inspection, so the report stays small enough to save and email.`,'err');return}say('Adding photos…');try{for(const f of files)r.photos.push(await shrink(f));say('');renderRoom(r);save()}catch(err){say('Photo could not be added: '+err.message,'err')}}});
 $('rooms').addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(!b)return;const {r,div}=roomOf(b),j=+b.dataset.j;
  switch(b.dataset.act){
  case'addExtra':{const q=div.querySelector('[data-sor-q]'),s=SOR_BY_ID.get(q.dataset.picked);if(!s){say('Search for a SOR and pick it from the list first.','err');q.focus();return}const qty=Number(div.querySelector('[data-sor-qty]').value);if(!(qty>0)){say('Enter a quantity greater than zero.','err');return}r.extra.push({id:s.id,code:s.code,description:s.description,uom:s.uom,rate:s.rate,qty:String(qty)});say('');renderRoom(r,'[data-sor-q]');save();return}
@@ -320,9 +331,9 @@ const DKEY=REVIEW_REF?'review:'+REVIEW_REF:'current',DRAFT='ns-void-preinspectio
 const Drafts=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('ns-void-preinspection',1);r.onupgradeneeded=()=>r.result.createObjectStore('drafts');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
  const tx=(mode,fn)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('drafts',mode),q=fn(t.objectStore('drafts'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
  return{async get(){try{const d=await tx('readonly',s=>s.get(DKEY));if(d)return d}catch{}return store.get(DRAFT)},
-  async put(d){try{await tx('readwrite',s=>s.put(d,DKEY));store.del(DRAFT);return'all'}catch{}store.set(DRAFT,d);if(store.get(DRAFT))return'all';store.set(DRAFT,{...d,rooms:d.rooms.map(r=>({...r,photos:[]}))});return store.get(DRAFT)?'nophotos':''},
+  async put(d){try{await tx('readwrite',s=>s.put(d,DKEY));store.del(DRAFT);return'all'}catch{}store.set(DRAFT,d);if(store.get(DRAFT))return'all';store.set(DRAFT,{...d,generalPhotos:[],rooms:d.rooms.map(r=>({...r,photos:[]}))});return store.get(DRAFT)?'nophotos':''},
   async del(){store.del(DRAFT);try{await tx('readwrite',s=>s.delete(DKEY))}catch{}}}})();
-const started=d=>d&&d.rooms&&(d.officer||d.address||d.rooms.some(r=>Object.keys(r.ticks||{}).length||r.extra?.length||r.photos?.length||r.notes?.trim()));
+const started=d=>d&&d.rooms&&(d.officer||d.address||d.generalPhotos?.length||d.rooms.some(r=>Object.keys(r.ticks||{}).length||r.extra?.length||r.photos?.length||r.notes?.trim()));
 let saveReady=false;
 async function saveNow(){clearTimeout(saveT);if(!saveReady||!started(S))return'';const d={...S,savedAt:new Date().toISOString(),...(REVIEW?{baseRevision:REVIEW.record.revision,reviewNotes:$('reviewNotes')?.value||''}:{})};const how=await Drafts.put(d);const at=new Date(d.savedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});$('saved').textContent=how==='all'?`Progress saved on this device at ${at}.`:how==='nophotos'?`Progress saved on this device at ${at}, but without photos (this device is out of space).`:'Progress could not be saved on this device. Download PDF only keeps a copy.';return how}
 let chT;function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,500);if(REVIEW){clearTimeout(chT);chT=setTimeout(paintChanges,300)}}
@@ -382,6 +393,9 @@ function buildPdf(q){
   if(r.notes.trim()){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...INK);const ls=doc.splitTextToSize('Notes: '+r.notes,CW);if(y+ls.length*4>280){doc.addPage();y=18}doc.text(ls,ML,y);y+=ls.length*4+3}
   // Photos two to a row, each as large as fits its half of the page, in its own shape (portrait stays portrait).
   if(r.photos.length){const gap=4,pw=(CW-gap)/2,maxH=100;for(let i=0;i<r.photos.length;i+=2){const row=r.photos.slice(i,i+2).map(p=>{const src=q<1?recompress(p,q):p,pr=doc.getImageProperties(src),s=Math.min(pw/pr.width,maxH/pr.height);return{src,w:pr.width*s,h:pr.height*s}});const rh=Math.max(...row.map(o=>o.h));if(y+rh>282){doc.addPage();y=18}row.forEach((o,k)=>doc.addImage(o.src,'JPEG',ML+k*(pw+gap)+(pw-o.w)/2,y,o.w,o.h,undefined,'FAST'));y+=rh+4}y+=2}}
+ // General photos, not tied to a room: two to a row, with the caption underneath.
+ const GP=(S.generalPhotos||[]).filter(p=>p&&p.data);
+ if(GP.length){if(y>230){doc.addPage();y=18}H('General photos');const gap=4,pw=(CW-gap)/2,maxH=100;for(let i=0;i<GP.length;i+=2){const row=GP.slice(i,i+2).map(p=>{const src=q<1?recompress(p.data,q):p.data,pr=doc.getImageProperties(src),s=Math.min(pw/pr.width,maxH/pr.height);return{src,w:pr.width*s,h:pr.height*s,cap:doc.splitTextToSize(String(p.caption||'').trim(),pw).slice(0,2)}});const rh=Math.max(...row.map(o=>o.h))+(row.some(o=>o.cap.length&&o.cap[0])?Math.max(...row.map(o=>o.cap.length))*3.6+1:0);if(y+rh>282){doc.addPage();y=18}const ih=Math.max(...row.map(o=>o.h));row.forEach((o,k)=>{const x=ML+k*(pw+gap);doc.addImage(o.src,'JPEG',x+(pw-o.w)/2,y,o.w,o.h,undefined,'FAST');if(o.cap.length&&o.cap[0]){doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...MUTED);doc.text(o.cap,x,y+ih+3.5)}});y+=rh+4}y+=2}
  const empty=S.rooms.filter(r=>!lines(r).length).map(r=>r.name);
  if(!S.noWorks&&empty.length){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...MUTED);const ls=doc.splitTextToSize('No repairs ticked in: '+empty.join(', ')+'.',CW);if(y+ls.length*4>280){doc.addPage();y=18}doc.text(ls,ML,y);y+=ls.length*4+4}
  if(S.inv.on){const rows=VPI.invRows(S.inv),rooms=[...new Set(rows.map(r=>r.room))];
@@ -394,7 +408,7 @@ function buildPdf(q){
  else{doc.setFont('helvetica','italic');doc.setFontSize(8.5);doc.setTextColor(...MUTED);if(y>282){doc.addPage();y=18}doc.text('No inventory was completed on this form.',ML,y)}
  footer();return doc}
 const RC=new Map();const recompress=(src,q)=>RC.get(src+':'+q)||src;
-async function prepare(q){for(const p of S.rooms.flatMap(r=>r.photos)){const k=p+':'+q;if(q>=1||RC.has(k))continue;const im=new Image();im.src=p;await im.decode().catch(()=>{});const s=q<.5?.7:1,c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*s));c.height=Math.max(1,Math.round(im.naturalHeight*s));c.getContext('2d').drawImage(im,0,0,c.width,c.height);RC.set(k,c.toDataURL('image/jpeg',q))}}
+async function prepare(q){for(const p of [...S.rooms.flatMap(r=>r.photos),...(S.generalPhotos||[]).map(x=>x.data)]){const k=p+':'+q;if(q>=1||RC.has(k))continue;const im=new Image();im.src=p;await im.decode().catch(()=>{});const s=q<.5?.7:1,c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*s));c.height=Math.max(1,Math.round(im.naturalHeight*s));c.getContext('2d').drawImage(im,0,0,c.width,c.height);RC.set(k,c.toDataURL('image/jpeg',q))}}
 // Shrinks the photos step by step until the PDF fits the limit.
 async function makePdf(limit){let doc,bytes;for(const q of [1,.55,.4,.28]){await prepare(q);doc=buildPdf(q);bytes=doc.output('arraybuffer');if(bytes.byteLength<=limit)break}return{doc,bytes}}
 const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
@@ -453,7 +467,7 @@ function paintChanges(){const el=$('reviewChanges');if(!el)return;const ch=curre
 function reviewFail(title,msg){const b=$('reviewBox');b.hidden=false;b.className='review err';b.innerHTML=`<h2>${esc(title)}</h2><p>${esc(msg)}</p><p><a href="./">Go to a new pre-inspection</a></p>`;document.body.classList.add('review-off')}
 // Turns the saved record back into the form's working state (extra SORs get their descriptions back from the book).
 function fromRecord(f){const rooms=(f.rooms||[]).map(r=>({id:r.id||uid(),name:r.name,type:r.type,ticks:r.ticks||{},extra:(r.extra||[]).map(e=>{const s=SOR_BY_ID.get(String(e.id))||BY_CODE.get(String(e.code))||{};return{id:s.id||e.id,code:s.code||e.code,description:s.description||e.code,uom:s.uom||'',rate:s.rate||0,qty:String(e.qty??'')}}),notes:r.notes||'',photos:Array.isArray(r.photos)?r.photos:[]}));
- const {inventory,stockRecord,officerName:_o,...rest}=f;return{...blank(),...rest,cc:'',rooms,inv:{...blankInv(),...(inventory||{})}}}
+ const {inventory,stockRecord,officerName:_o,...rest}=f;return{...blank(),...rest,cc:'',rooms,generalPhotos:(Array.isArray(f.generalPhotos)?f.generalPhotos:[]).map(p=>({data:p.data,caption:p.caption||''})),inv:{...blankInv(),...(inventory||{})}}}
 function paintReview(){const R=REVIEW.record,b=$('reviewBox'),past=R.history||[];b.hidden=false;b.className='review';
  b.innerHTML=`<div class="eyebrow">Surveyor review</div><h2>${esc(R.reference)} · review ${nextRev()}</h2><p class="meta">First submitted by ${esc(R.submittedBy?.name||'')} on ${esc(ukDate(String(R.submittedAt||'').slice(0,10)))}. You are reviewing as ${esc(REVIEW.reviewer.name)}.</p>${past.length?`<p class="hint" style="margin:0">Earlier reviews: ${past.map(h=>`review ${h.revision} by ${esc(h.by?.name||'')} on ${esc(ukDate(String(h.at||'').slice(0,10)))}`).join('; ')}.</p>`:''}
 <p class="hint">Change anything on the form: repairs, quantities, SORs, notes, photos or the inventory. When you save, a new PDF is made, the SharePoint lists are updated and everyone on the original email gets the updated report with a list of what changed.</p>
@@ -506,7 +520,7 @@ const toDataUrl=blob=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()
   LOGO=await toDataUrl(await lr.blob());
   {const im=new Image();im.src=LOGO;await im.decode().catch(()=>{});if(im.naturalWidth)LOGO_R=im.naturalHeight/im.naturalWidth}
  }catch(e){say('The form could not load its data ('+(e.message||e)+'). Reload the page.','err');return}
- paintFields();renderRooms();if(REVIEW_REF)return startReview();const d=await Drafts.get();saveReady=true;if(started(d)){const n=d.rooms.reduce((k,r)=>k+(r.photos?.length||0),0);$('restoreWhat').textContent=`${(d.address||'No address').split(/\n|,/)[0]} · ${n} photo${n===1?'':'s'} · last saved ${new Date(d.savedAt).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}.`;$('restore').hidden=false;$('restoreYes').onclick=()=>{load(d);$('restore').hidden=true;say('')};$('restoreNo').onclick=()=>{if(!confirm('Discard the unsent pre-inspection saved on this device?'))return;clearTimeout(saveT);Drafts.del();$('restore').hidden=true;$('saved').textContent=''}}
+ paintFields();renderRooms();if(REVIEW_REF)return startReview();const d=await Drafts.get();saveReady=true;if(started(d)){const n=d.rooms.reduce((k,r)=>k+(r.photos?.length||0),0)+(d.generalPhotos?.length||0);$('restoreWhat').textContent=`${(d.address||'No address').split(/\n|,/)[0]} · ${n} photo${n===1?'':'s'} · last saved ${new Date(d.savedAt).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}.`;$('restore').hidden=false;$('restoreYes').onclick=()=>{load(d);$('restore').hidden=true;say('')};$('restoreNo').onclick=()=>{if(!confirm('Discard the unsent pre-inspection saved on this device?'))return;clearTimeout(saveT);Drafts.del();$('restore').hidden=true;$('saved').textContent=''}}
 })();
 </script>
 </body></html>

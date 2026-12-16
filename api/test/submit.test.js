@@ -245,3 +245,26 @@ test('a bad submit key is ignored rather than refused', async () => {
   const r = await call({ form: form(), pdfBase64: PDF, submitKey: '<script>' }, { postToFlow: okFlow([]) });
   assert.equal(r.status, 200);
 });
+
+test('general photos (not tied to a room) are kept with captions, counted and checked', async () => {
+  const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQ==';
+  const general = [{ data: JPG, caption: '  Front of the property ' }, { data: JPG }, { data: 'data:text/html,hi', caption: 'bad' }];
+  const r = await run({ form: form({ generalPhotos: general }), pdfBase64: PDF });
+  assert.equal(r.status, 200);
+  const saved = JSON.parse(r.sent.recordJson).form.generalPhotos;
+  assert.deepEqual(saved, [{ data: JPG, caption: 'Front of the property' }, { data: JPG, caption: '' }], 'bad data is dropped, captions trimmed');
+  assert.equal(r.sent.sharepointItem.PhotoCount, 4, 'room photo counts plus general photos');
+  // They share the photo limit with the rooms.
+  const many = Array.from({ length: 13 }, () => ({ data: JPG }));
+  const big = await run({ form: form({ generalPhotos: many }), pdfBase64: PDF });
+  assert.equal(big.status, 400);
+  // Older forms without the field still submit.
+  assert.equal((await run({ form: form(), pdfBase64: PDF })).status, 200);
+});
+
+test('the review change list notes general photos added or removed', () => {
+  const VPI = require('../shared/preinspection.js');
+  const a = { rooms: [], generalPhotos: [{ data: 'x' }] }, b = { rooms: [], generalPhotos: [{ data: 'x' }, { data: 'y' }, { data: 'z' }] };
+  assert.ok(VPI.changes(a, b).includes('General photos: 2 added'));
+  assert.ok(VPI.changes(b, a).includes('General photos: 2 removed'));
+});
