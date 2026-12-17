@@ -110,7 +110,11 @@ function clean(f) {
     const photos = Array.isArray(r.photos) ? r.photos.filter(p => typeof p === 'string' && p.length <= MAX_PHOTO_CHARS && PHOTO_RE.test(p)) : null;
     return { id: str(r.id, 40), name: str(r.name, 80).trim() || 'Room', type: r.type, ticks, extra, notes: str(r.notes), photos: photos || [], photoCount: photos ? photos.length : Math.max(0, Math.min(99, Number(r.photoCount) || 0)) };
   });
-  if (o.rooms.reduce((n, r) => n + r.photos.length, 0) > MAX_PHOTOS) fail(`Up to ${MAX_PHOTOS} photos per pre-inspection.`);
+  // General photos, not tied to a room: [{ data, caption }].
+  o.generalPhotos = (Array.isArray(f.generalPhotos) ? f.generalPhotos : [])
+    .filter(p => p && typeof p.data === 'string' && p.data.length <= MAX_PHOTO_CHARS && PHOTO_RE.test(p.data))
+    .map(p => ({ data: p.data, caption: str(p.caption, 200).trim() }));
+  if (o.rooms.reduce((n, r) => n + r.photos.length, 0) + o.generalPhotos.length > MAX_PHOTOS) fail(`Up to ${MAX_PHOTOS} photos per pre-inspection.`);
   return o;
 }
 
@@ -194,7 +198,7 @@ async function handleSubmit({ headers, body }, { postToFlow, loadRecord, now = (
   const ref = reference(f, submittedAt, key);
   const log = {
     reference: ref, attempt, user: user.email, address: VPI.addr1(f.address), pdfKB: Math.round(body.pdfBase64.length * 0.75 / 1024),
-    photos: f.rooms.reduce((n, r) => n + r.photos.length, 0),
+    photos: f.rooms.reduce((n, r) => n + r.photos.length, 0) + f.generalPhotos.length,
     earlierAttempts: (Array.isArray(body.earlierAttempts) ? body.earlierAttempts : []).slice(0, 10).map(a => ({ status: Number(a && a.status) || 0, ms: Number(a && a.ms) || 0, error: str(a && a.error, 200) })),
   };
   const { works, inventoryItems, total, sharepointItem } = buildRows(f, ref, submittedAt, user);
@@ -337,7 +341,7 @@ function buildRows(f, ref, submittedAt, user) {
     SORText: VPI.sorText(f, CAT),
     WorksCount: works.length,
     WorksValue: total,
-    PhotoCount: f.rooms.reduce((n, r) => n + r.photoCount, 0),
+    PhotoCount: f.rooms.reduce((n, r) => n + r.photoCount, 0) + (f.generalPhotos || []).length,
     SubmittedBy: user.name,
     SubmittedByEmail: user.email,
     SubmissionId: f.id || ref,

@@ -192,6 +192,9 @@
       if (np > op) out.push(`${r.name}: ${np - op} photo${np - op === 1 ? '' : 's'} added`);
       if (np < op) out.push(`${r.name}: ${op - np} photo${op - np === 1 ? '' : 's'} removed`);
     }
+    const og = (prev.generalPhotos || []).length, ng = (next.generalPhotos || []).length;
+    if (ng > og) out.push(`General photos: ${ng - og} added`);
+    if (ng < og) out.push(`General photos: ${og - ng} removed`);
     for (const o of pr) if (!seen.has(o)) out.push(`Room removed: ${o.name}${lines(o, cat).length ? ` (and its ${lines(o, cat).length} repair${lines(o, cat).length === 1 ? '' : 's'})` : ''}`);
     const ir = f => new Map(invRows(f.inventory || f.inv).map(r => [r.room + '|' + r.item, r]));
     const ia = ir(prev), ib = ir(next);
